@@ -1,11 +1,12 @@
-
 using UnityEngine;
 using TMPro;
 
 public class DocumentReader : MonoBehaviour
 {
     public GameObject documentPanel;
+    public GameObject storyPanel;
     public PlayerController playerController;
+    public AudioSource paperSound;
 
     public TMP_Text documentTitle;
     public TMP_Text documentBody;
@@ -15,6 +16,7 @@ public class DocumentReader : MonoBehaviour
     public bool IsDocumentOpen => documentOpen;
 
     private float previousTimeScale = 1f;
+    private bool storyPanelWasVisible = false;
 
     private void Start()
     {
@@ -25,18 +27,16 @@ public class DocumentReader : MonoBehaviour
     private void Update()
     {
         if (documentOpen && Input.GetKeyDown(KeyCode.Return))
-        {
             CloseDocument();
-        }
     }
 
-    // Zadrzava podrsku za postojeci prvi dokument.
+    // Podrska za postojeci dokument.
     public void OpenDocument()
     {
         ShowDocument();
     }
 
-    // Novi dokumenti mogu prikazivati vlastiti tekst.
+    // Podrska za dokumente s vlastitim tekstom.
     public void OpenDocument(
         string title,
         string body,
@@ -65,7 +65,16 @@ public class DocumentReader : MonoBehaviour
         previousTimeScale = Time.timeScale;
         documentOpen = true;
 
+        // Sakrij StoryPanel dok je dokument otvoren.
+        storyPanelWasVisible =
+            storyPanel != null && storyPanel.activeSelf;
+
+        if (storyPanel != null)
+            storyPanel.SetActive(false);
+
         documentPanel.SetActive(true);
+        if (paperSound != null)
+            paperSound.Play();
         Time.timeScale = 0f;
 
         if (playerController != null)
@@ -81,9 +90,15 @@ public class DocumentReader : MonoBehaviour
             return;
 
         documentOpen = false;
-        documentPanel.SetActive(false);
+
+        if (documentPanel != null)
+            documentPanel.SetActive(false);
 
         Time.timeScale = previousTimeScale;
+
+        // Vrati StoryPanel samo ako je bio vidljiv.
+        if (storyPanel != null && storyPanelWasVisible)
+            storyPanel.SetActive(true);
 
         if (playerController != null)
             playerController.controlsEnabled = true;
@@ -98,4 +113,3 @@ public class DocumentReader : MonoBehaviour
             CloseDocument();
     }
 }
-

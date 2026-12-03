@@ -1,3 +1,4 @@
+
 using UnityEngine;
 
 public class PuzzleKeypad : MonoBehaviour
@@ -7,110 +8,51 @@ public class PuzzleKeypad : MonoBehaviour
     public static bool puzzleSolved = false;
 
     private bool playerNear = false;
+    private bool keypadVisible = false;
+
     private string enteredCode = "";
+    private string lastMessage = "";
 
     void Update()
     {
-        // Ako igrac nije blizu keypada, nista se ne dogada
-        if (!playerNear)
+        if (gameManager == null)
+            return;
+
+        if (gameManager.IsGameplayBlocked ||
+            !playerNear || puzzleSolved)
         {
+            ClearKeypadMessage();
+            keypadVisible = false;
             return;
         }
 
-        // Ako je puzzle vec rijesen, nema ponovnog unosa
-        if (puzzleSolved)
+        if (!keypadVisible)
         {
+            ShowCurrentStatus();
+            keypadVisible = true;
+        }
+
+        if (!gameManager.ComputerChecked ||
+            gameManager.cluesFound < 3)
             return;
-        }
 
-        // PRVI UVJET:
-        // igrac prvo mora pronaci pocetni kod 413
-        if (!gameManager.codeFound)
+        for (int i = 0; i <= 9; i++)
         {
-            return;
+            if (Input.GetKeyDown(
+                (KeyCode)((int)KeyCode.Alpha0 + i)) ||
+                Input.GetKeyDown(
+                (KeyCode)((int)KeyCode.Keypad0 + i)))
+            {
+                AddDigit(i.ToString());
+            }
         }
 
-        // DRUGI UVJET:
-        // igrac mora pronaci sva 3 puzzle traga
-        if (gameManager.cluesFound < 3)
-        {
-            return;
-        }
-
-        // --------------------------------------------------
-        // UNOS BROJEVA
-        // --------------------------------------------------
-
-        if (Input.GetKeyDown(KeyCode.Alpha0) ||
-            Input.GetKeyDown(KeyCode.Keypad0))
-        {
-            AddDigit("0");
-        }
-
-        if (Input.GetKeyDown(KeyCode.Alpha1) ||
-            Input.GetKeyDown(KeyCode.Keypad1))
-        {
-            AddDigit("1");
-        }
-
-        if (Input.GetKeyDown(KeyCode.Alpha2) ||
-            Input.GetKeyDown(KeyCode.Keypad2))
-        {
-            AddDigit("2");
-        }
-
-        if (Input.GetKeyDown(KeyCode.Alpha3) ||
-            Input.GetKeyDown(KeyCode.Keypad3))
-        {
-            AddDigit("3");
-        }
-
-        if (Input.GetKeyDown(KeyCode.Alpha4) ||
-            Input.GetKeyDown(KeyCode.Keypad4))
-        {
-            AddDigit("4");
-        }
-
-        if (Input.GetKeyDown(KeyCode.Alpha5) ||
-            Input.GetKeyDown(KeyCode.Keypad5))
-        {
-            AddDigit("5");
-        }
-
-        if (Input.GetKeyDown(KeyCode.Alpha6) ||
-            Input.GetKeyDown(KeyCode.Keypad6))
-        {
-            AddDigit("6");
-        }
-
-        if (Input.GetKeyDown(KeyCode.Alpha7) ||
-            Input.GetKeyDown(KeyCode.Keypad7))
-        {
-            AddDigit("7");
-        }
-
-        if (Input.GetKeyDown(KeyCode.Alpha8) ||
-            Input.GetKeyDown(KeyCode.Keypad8))
-        {
-            AddDigit("8");
-        }
-
-        if (Input.GetKeyDown(KeyCode.Alpha9) ||
-            Input.GetKeyDown(KeyCode.Keypad9))
-        {
-            AddDigit("9");
-        }
-
-        // Backspace brise trenutni unos
         if (Input.GetKeyDown(KeyCode.Backspace))
         {
             enteredCode = "";
-
-            gameManager.messageText.text =
-                "KEYPAD\nCode cleared.";
+            ShowKeypad();
         }
 
-        // Enter potvrduje uneseni kod
         if (Input.GetKeyDown(KeyCode.Return) ||
             Input.GetKeyDown(KeyCode.KeypadEnter))
         {
@@ -118,95 +60,144 @@ public class PuzzleKeypad : MonoBehaviour
         }
     }
 
+    void ShowCurrentStatus()
+    {
+        if (!gameManager.ComputerChecked)
+        {
+            ShowMessage(
+                "<color=#FFCC66><b>KEYPAD LOCKED</b></color>\n" +
+                "Verify your identity first.");
+
+            return;
+        }
+
+        if (gameManager.cluesFound < 3)
+        {
+            ShowMessage(
+                "<color=#FFCC66><b>KEYPAD LOCKED</b></color>\n" +
+                "Security digits found: " +
+                gameManager.cluesFound + " / 3");
+
+            return;
+        }
+
+        ShowKeypad();
+    }
+
     void AddDigit(string digit)
     {
-        // Kod ima maksimalno 3 znamenke
-        if (enteredCode.Length < 3)
-        {
-            enteredCode += digit;
+        if (enteredCode.Length >= 3)
+            return;
 
-            gameManager.messageText.text =
-                "KEYPAD\nEntered: " + enteredCode +
-                "\nPress ENTER to confirm.";
+        enteredCode += digit;
+
+        ShowKeypad();
+    }
+
+    void ShowKeypad()
+    {
+        string displayCode = "";
+
+        for (int i = 0; i < 3; i++)
+        {
+            if (i < enteredCode.Length)
+                displayCode += enteredCode[i] + "   ";
+            else
+                displayCode += "_   ";
         }
+
+        ShowMessage(
+            "<b>SECURITY KEYPAD</b>\n" +
+            "<size=75%>ENTER ACCESS CODE</size>\n\n" +
+            "<size=140%><b>" +
+            displayCode +
+            "</b></size>\n\n" +
+            "<size=70%>[ ENTER ] CONFIRM    " +
+            "[ BACKSPACE ] CLEAR</size>");
     }
 
     void CheckCode()
     {
-        // Tocan puzzle kod
+        if (enteredCode.Length != 3)
+        {
+            ShowMessage(
+                "<color=#FFCC66>INCOMPLETE CODE</color>\n" +
+                "Enter all three digits.");
+
+            return;
+        }
+
         if (enteredCode == "729")
         {
             puzzleSolved = true;
+            enteredCode = "";
+            keypadVisible = false;
 
-            gameManager.messageText.text =
-                "CODE CORRECT!\n729 accepted.";
+            ClearKeypadMessage();
 
-            gameManager.objectiveText.text =
-                "OBJECTIVE:\nFind the key";
+            gameManager.KeypadSolved();
 
-            Debug.Log("Puzzle solved - code 729 correct!");
+            Debug.Log(
+                "Security keypad successfully unlocked.");
         }
         else
         {
-            // Pogresan kod -> brisemo unos
             enteredCode = "";
 
-            gameManager.messageText.text =
-                "WRONG CODE!\nTry again.";
-
-            Debug.Log("Wrong puzzle code!");
+            ShowMessage(
+                "<color=#FF5555><b>ACCESS DENIED</b></color>\n" +
+                "Incorrect security code.\n\n" +
+                "_   _   _\n\n" +
+                "<size=75%>Enter the code again.</size>");
         }
+    }
+
+    void ShowMessage(string text)
+    {
+        if (gameManager == null ||
+            gameManager.messageText == null)
+            return;
+
+        lastMessage = text;
+
+        gameManager.messageText.text = text;
+
+        gameManager.messageText.gameObject.SetActive(true);
+    }
+
+    void ClearKeypadMessage()
+    {
+        if (gameManager == null ||
+            gameManager.messageText == null)
+            return;
+
+        if (gameManager.messageText.text == lastMessage)
+        {
+            gameManager.ClearMessage();
+        }
+
+        lastMessage = "";
     }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag("Player"))
-        {
-            playerNear = true;
+        if (!other.CompareTag("Player"))
+            return;
 
-            // Nije pronaden pocetni kod 413
-            if (!gameManager.codeFound)
-            {
-                gameManager.messageText.text =
-                    "KEYPAD LOCKED!\nFind code 413 first.";
-
-                return;
-            }
-
-            // Nisu pronadena sva tri traga
-            if (gameManager.cluesFound < 3)
-            {
-                gameManager.messageText.text =
-                    "KEYPAD LOCKED!\nFind all 3 clues first.\n" +
-                    "Clues found: " +
-                    gameManager.cluesFound + "/3";
-
-                return;
-            }
-
-            // Sve je spremno za unos 729
-            if (!puzzleSolved)
-            {
-                gameManager.messageText.text =
-                    "KEYPAD READY\nEnter the 3-digit code.";
-            }
-            else
-            {
-                gameManager.messageText.text =
-                    "KEYPAD UNLOCKED\nCode already accepted.";
-            }
-        }
+        playerNear = true;
+        keypadVisible = false;
+        enteredCode = "";
     }
 
     private void OnTriggerExit(Collider other)
     {
-        if (other.CompareTag("Player"))
-        {
-            playerNear = false;
+        if (!other.CompareTag("Player"))
+            return;
 
-            // Ako igrac ode od keypada,
-            // nedovrseni unos se brise
-            enteredCode = "";
-        }
+        playerNear = false;
+        keypadVisible = false;
+        enteredCode = "";
+
+        ClearKeypadMessage();
     }
 }

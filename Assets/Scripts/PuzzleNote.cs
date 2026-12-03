@@ -4,44 +4,54 @@ using UnityEngine;
 public class PuzzleNote : MonoBehaviour
 {
     public static bool FirstClueFound = false;
+
     public GameManager gameManager;
     public DocumentReader documentReader;
-
     public GameObject interactionText;
 
-    public string clueText = "CLUE";
+    [Header("Clue Settings")]
+    [Range(1, 3)]
+    public int clueNumber = 1;
+
+    public string documentTitle = "ARCHIVE RECORD FOUND";
+
+    [TextArea(4, 10)]
+    public string clueText = "CLUE DISCOVERED: 7";
+
+    public string documentHint = "[ ENTER ] CONTINUE";
 
     private bool playerNear = false;
     private bool clueFound = false;
 
-    void Start()
+    private void Awake()
+    {
+        FirstClueFound = false;
+    }
+
+    private void Start()
     {
         if (interactionText != null)
             interactionText.SetActive(false);
     }
 
-    void Update()
+    private void Update()
     {
-        if (gameManager == null)
+        if (gameManager == null || !playerNear)
             return;
-
-        bool canInteract =
-            playerNear &&
-            gameManager.gameStarted &&
-            !gameManager.gameEnded;
 
         bool documentIsOpen =
             documentReader != null &&
             documentReader.IsDocumentOpen;
 
-        if (interactionText != null)
-        {
-            interactionText.SetActive(
-                canInteract && !documentIsOpen
-            );
-        }
+        bool canInteract =
+            gameManager.gameStarted &&
+            !gameManager.gameEnded &&
+            !documentIsOpen;
 
-        if (!canInteract || documentIsOpen)
+        if (interactionText != null)
+            interactionText.SetActive(canInteract);
+
+        if (!canInteract)
             return;
 
         if (!Input.GetKeyDown(KeyCode.E))
@@ -49,36 +59,59 @@ public class PuzzleNote : MonoBehaviour
 
         if (!gameManager.codeFound)
         {
-            if (gameManager.messageText != null)
-            {
-                gameManager.messageText.text =
-                    "Find the first code before searching for clues.";
-
-                gameManager.messageText.gameObject.SetActive(true);
-            }
-
+            ShowMessage(
+                "Find the first code before searching for clues."
+            );
             return;
         }
 
-        if (documentReader != null)
+        if (!clueFound &&
+            gameManager.cluesFound != clueNumber - 1)
         {
-            if (gameManager.messageText != null)
-                gameManager.messageText.gameObject.SetActive(false);
+            ShowMessage(
+                "Complete the previous assignment first."
+            );
+            return;
+        }
 
-            documentReader.OpenDocument();
-        }
-        else if (gameManager.messageText != null)
+        if (documentReader == null)
         {
-            gameManager.messageText.text = clueText;
-            gameManager.messageText.gameObject.SetActive(true);
+            Debug.LogWarning(
+                "DocumentReader is missing: " + gameObject.name
+            );
+            return;
         }
+
+        if (gameManager.messageText != null)
+            gameManager.messageText.gameObject.SetActive(false);
+
+        if (interactionText != null)
+            interactionText.SetActive(false);
+
+        documentReader.OpenDocument(
+            documentTitle,
+            clueText,
+            documentHint
+        );
 
         if (!clueFound)
         {
             clueFound = true;
-            FirstClueFound = true;
+
+            if (clueNumber == 1)
+                FirstClueFound = true;
+
             gameManager.ClueFound();
         }
+    }
+
+    private void ShowMessage(string text)
+    {
+        if (gameManager.messageText == null)
+            return;
+
+        gameManager.messageText.text = text;
+        gameManager.messageText.gameObject.SetActive(true);
     }
 
     private void OnTriggerEnter(Collider other)
@@ -100,12 +133,9 @@ public class PuzzleNote : MonoBehaviour
 
     private void OnDisable()
     {
+        playerNear = false;
+
         if (interactionText != null)
             interactionText.SetActive(false);
-    }
-
-    private void Awake()
-    {
-        FirstClueFound = false;
     }
 }

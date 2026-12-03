@@ -6,38 +6,44 @@ public class PlayerController : MonoBehaviour
     public float moveSpeed = 5f;
     public float mouseSensitivity = 2f;
 
+    [Header("Footstep Sound")]
+    public AudioSource footstepsAudio;
+
     private Rigidbody rb;
     private float rotationX = 0f;
     private Camera playerCamera;
 
-    // Koristi se za privremeno blokiranje upravljanja
     public bool controlsEnabled = true;
 
     void Start()
-{
-    rb = GetComponent<Rigidbody>();
-    playerCamera = GetComponentInChildren<Camera>();
-
-    // Privremeno ponovno pokreni vrijeme
-    Time.timeScale = 1f;
-
-    Cursor.lockState = CursorLockMode.Locked;
-    Cursor.visible = false;
-}
-
-    void Update()
-{
-    if (Input.GetKeyDown(KeyCode.P))
     {
-        Debug.Log("Time Scale: " + Time.timeScale);
-        Debug.Log("Controls Enabled: " + controlsEnabled);
+        rb = GetComponent<Rigidbody>();
+        playerCamera = GetComponentInChildren<Camera>();
+
+        Time.timeScale = 1f;
+
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+
+        if (footstepsAudio != null)
+        {
+            footstepsAudio.loop = true;
+            footstepsAudio.playOnAwake = false;
+            footstepsAudio.Stop();
+        }
     }
 
-    if (!controlsEnabled)
-        return;
+    void Update()
+    {
+        if (!controlsEnabled)
+        {
+            StopFootsteps();
+            return;
+        }
 
-    LookAround();
-}
+        LookAround();
+        UpdateFootsteps();
+    }
 
     void FixedUpdate()
     {
@@ -48,23 +54,48 @@ public class PlayerController : MonoBehaviour
     }
 
     void MovePlayer()
-{
-    float moveX = Input.GetAxis("Horizontal");
-    float moveZ = Input.GetAxis("Vertical");
-
-    // Privremena provjera tipkovnice
-    if (Mathf.Abs(moveX) > 0.01f || Mathf.Abs(moveZ) > 0.01f)
     {
-        Debug.Log("WASD INPUT: X=" + moveX + " Z=" + moveZ);
+        float moveX = Input.GetAxis("Horizontal");
+        float moveZ = Input.GetAxis("Vertical");
+
+        Vector3 move =
+            transform.right * moveX +
+            transform.forward * moveZ;
+
+        rb.MovePosition(
+            rb.position +
+            move * moveSpeed * Time.fixedDeltaTime
+        );
     }
 
-    Vector3 move = transform.right * moveX + transform.forward * moveZ;
+    void UpdateFootsteps()
+    {
+        if (footstepsAudio == null)
+            return;
 
-    rb.MovePosition(
-        rb.position +
-        move * moveSpeed * Time.fixedDeltaTime
-    );
-}
+        bool isMoving =
+            Mathf.Abs(Input.GetAxis("Horizontal")) > 0.1f ||
+            Mathf.Abs(Input.GetAxis("Vertical")) > 0.1f;
+
+        if (isMoving && Time.timeScale > 0f)
+        {
+            if (!footstepsAudio.isPlaying)
+                footstepsAudio.Play();
+        }
+        else
+        {
+            StopFootsteps();
+        }
+    }
+
+    void StopFootsteps()
+    {
+        if (footstepsAudio != null &&
+            footstepsAudio.isPlaying)
+        {
+            footstepsAudio.Stop();
+        }
+    }
 
     void LookAround()
     {
@@ -91,5 +122,10 @@ public class PlayerController : MonoBehaviour
             playerCamera.transform.localRotation =
                 Quaternion.Euler(rotationX, 0f, 0f);
         }
+    }
+
+    void OnDisable()
+    {
+        StopFootsteps();
     }
 }

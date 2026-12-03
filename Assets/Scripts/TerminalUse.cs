@@ -1,83 +1,173 @@
+
 using UnityEngine;
 
 public class TerminalUse : MonoBehaviour
 {
-    private bool playerNear = false;
-
     public GameObject exitBlocker;
     public GameManager gameManager;
     public AudioSource successSound;
 
     public static bool terminalActivated = false;
 
+    private bool playerNear = false;
+    private string lastMessage = "";
+
     void Update()
     {
-        // Provjerava je li igrač blizu terminala i je li pritisnuo E
-        if (playerNear && Input.GetKeyDown(KeyCode.E))
+        if (gameManager == null ||
+            !gameManager.gameStarted ||
+            gameManager.gameEnded ||
+            !playerNear ||
+            terminalActivated)
         {
-            // PRVO provjeravamo je li pronađen početni kod 413
-            if (!gameManager.codeFound)
-            {
-                Debug.Log("ACCESS DENIED - Find code 413 first!");
-
-                gameManager.messageText.text =
-                    "ACCESS DENIED!\nFind the first code.";
-
-                return;
-            }
-
-            // ZATIM provjeravamo ima li igrač Keycard
-            if (!KeycardInteraction.hasKeycard)
-            {
-                Debug.Log("ACCESS DENIED - Keycard required!");
-
-                gameManager.messageText.text =
-                    "ACCESS DENIED!\nKeycard required.";
-
-                return;
-            }
-
-            // Ako imamo i kod 413 i Keycard,
-            // terminal se uspješno aktivira
-            terminalActivated = true;
-
-            Debug.Log("ACCESS GRANTED - Final exit unlocked!");
-
-            // Uklanjamo fizičku prepreku ispred izlaza
-            if (exitBlocker != null)
-            {
-                exitBlocker.SetActive(false);
-            }
-
-            // Obavještavamo GameManager da je terminal aktiviran
-            if (gameManager != null)
-            {
-                gameManager.TerminalActivated();
-            }
-
-            // Reproduciramo zvuk uspješnog pristupa
-            if (successSound != null)
-            {
-                successSound.Play();
-            }
+            return;
         }
+
+        if (gameManager.storyPanel != null &&
+            gameManager.storyPanel.activeSelf)
+        {
+            return;
+        }
+
+        if (!Input.GetKeyDown(KeyCode.E))
+        {
+            return;
+        }
+
+        // Provjera identiteta zaposlenika.
+        if (!gameManager.ComputerChecked)
+        {
+            ShowMessage(
+                "<color=#FFCC66><b>ACCESS DENIED</b></color>\n\n" +
+                "Verify your employee ID first."
+            );
+
+            return;
+        }
+
+        // Provjera pristupne kartice.
+        if (!KeycardInteraction.hasKeycard)
+        {
+            ShowMessage(
+                "<color=#FFCC66><b>ACCESS DENIED</b></color>\n\n" +
+                "Security Access Card required."
+            );
+
+            return;
+        }
+
+        // Uspjesna aktivacija terminala.
+        terminalActivated = true;
+
+        ClearTerminalMessage();
+
+        // Uklanjanje prepreke ispred izlaza.
+        if (exitBlocker != null)
+        {
+            exitBlocker.SetActive(false);
+        }
+
+        // Prikaz zavrsnog zadatka.
+        gameManager.TerminalActivated();
+
+        // Zvuk uspjesne aktivacije.
+        if (successSound != null)
+        {
+            successSound.Play();
+        }
+
+        Debug.Log(
+            "ACCESS GRANTED - Emergency exit unlocked!"
+        );
     }
 
-    // Kada Player uđe u područje terminala
+    private void ShowMessage(string text)
+    {
+        if (gameManager == null ||
+            gameManager.messageText == null)
+        {
+            return;
+        }
+
+        lastMessage = text;
+
+        gameManager.messageText.text = text;
+        gameManager.messageText.gameObject.SetActive(true);
+    }
+
+    private void ClearTerminalMessage()
+    {
+        if (gameManager == null ||
+            gameManager.messageText == null)
+        {
+            return;
+        }
+
+        if (gameManager.messageText.text == lastMessage)
+        {
+            gameManager.ClearMessage();
+        }
+
+        lastMessage = "";
+    }
+
     private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag("Player"))
+        if (!other.CompareTag("Player") ||
+            gameManager == null ||
+            !gameManager.gameStarted ||
+            gameManager.gameEnded)
         {
-            playerNear = true;
+            return;
         }
+
+        playerNear = true;
+
+        if (terminalActivated)
+        {
+            return;
+        }
+
+        if (!gameManager.ComputerChecked)
+        {
+            ShowMessage(
+                "<color=#FFCC66><b>TERMINAL LOCKED</b></color>\n\n" +
+                "Employee verification required."
+            );
+
+            return;
+        }
+
+        if (!KeycardInteraction.hasKeycard)
+        {
+            ShowMessage(
+                "<color=#FFCC66><b>TERMINAL LOCKED</b></color>\n\n" +
+                "Security Access Card required."
+            );
+
+            return;
+        }
+
+        ShowMessage(
+            "<b>SECURITY TERMINAL</b>\n\n" +
+            "<size=85%>[ E ] ACTIVATE TERMINAL</size>"
+        );
     }
 
-    // Kada Player izađe iz područja terminala
     private void OnTriggerExit(Collider other)
     {
         if (other.CompareTag("Player"))
         {
             playerNear = false;
+
+            ClearTerminalMessage();
         }
+    }
+
+    private void OnDisable()
+    {
+        playerNear = false;
+
+        ClearTerminalMessage();
     }
 }

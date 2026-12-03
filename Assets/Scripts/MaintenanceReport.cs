@@ -17,9 +17,9 @@ public class MaintenanceReport : MonoBehaviour
     public string reportBody =
         "Emergency power system restored.\n\n" +
         "The second security digit is: 2\n\n" +
-        "One final digit remains.";
+        "Search the Break Room for the final digit.";
 
-    public string reportHint = "PRESS ENTER TO CLOSE";
+    public string reportHint = "[ ENTER ] CONTINUE";
 
     private bool playerNear = false;
     private bool clueRegistered = false;
@@ -39,6 +39,16 @@ public class MaintenanceReport : MonoBehaviour
 
         if (!Input.GetKeyDown(KeyCode.E))
             return;
+
+        if (!gameManager.codeFound ||
+            (!clueRegistered &&
+             gameManager.cluesFound != 1))
+        {
+            ShowMessage(
+                "Find the Archive Room record first."
+            );
+            return;
+        }
 
         if (!powerRestoration.powerRestored)
         {

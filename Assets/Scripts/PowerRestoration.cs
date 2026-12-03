@@ -21,6 +21,9 @@ public class PowerRestoration : MonoBehaviour
 
         if (installedBattery != null)
             installedBattery.SetActive(false);
+
+        if (interactionText != null)
+            interactionText.SetActive(false);
     }
 
     private void Update()
@@ -39,31 +42,33 @@ public class PowerRestoration : MonoBehaviour
             !documentOpen &&
             !powerRestored;
 
+        // Uputa se prikazuje samo kada je igrac
+        // blizu ormarica i moze ga koristiti.
         if (interactionText != null)
             interactionText.SetActive(canInteract);
 
         if (!canInteract || !Input.GetKeyDown(KeyCode.E))
             return;
 
-        // Prvo je potrebno pronaci pocetni kod 413.
+        // Prvo treba provjeriti zaposlenicki ID.
         if (!gameManager.codeFound)
         {
             ShowMessage(
-                "Find the initial security code first."
+                "Verify your employee ID at the computer first."
             );
             return;
         }
 
-        // Prvi trag mora biti pronaden u Archive Roomu.
+        // Prvi trag mora biti pronaden u arhivi.
         if (!PuzzleNote.FirstClueFound)
         {
             ShowMessage(
-                "Search the archive before restoring power."
+                "Search the Archive Room before restoring power."
             );
             return;
         }
 
-        // Igrac mora imati akumulator.
+        // Bez baterije nije moguce vratiti struju.
         if (!BatteryPickup.HasBattery)
         {
             ShowMessage(
@@ -72,17 +77,20 @@ public class PowerRestoration : MonoBehaviour
             return;
         }
 
+        // Uspjesno vracanje struje.
         powerRestored = true;
 
         if (installedBattery != null)
             installedBattery.SetActive(true);
 
+        if (interactionText != null)
+            interactionText.SetActive(false);
+
         ShowMessage(
             "POWER RESTORED. Search for the maintenance report."
         );
 
-        if (interactionText != null)
-            interactionText.SetActive(false);
+        Debug.Log("Power successfully restored.");
     }
 
     private void ShowMessage(string message)
@@ -92,6 +100,16 @@ public class PowerRestoration : MonoBehaviour
 
         messageText.text = message;
         messageText.gameObject.SetActive(true);
+
+        // Ponovno pokretanje odbrojavanja.
+        CancelInvoke(nameof(HideMessage));
+        Invoke(nameof(HideMessage), 3f);
+    }
+
+    private void HideMessage()
+    {
+        if (messageText != null)
+            messageText.gameObject.SetActive(false);
     }
 
     private void OnTriggerEnter(Collider other)
@@ -113,8 +131,9 @@ public class PowerRestoration : MonoBehaviour
 
     private void OnDisable()
     {
+        CancelInvoke(nameof(HideMessage));
+
         if (interactionText != null)
             interactionText.SetActive(false);
     }
 }
-

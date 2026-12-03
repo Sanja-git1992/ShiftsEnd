@@ -1,72 +1,74 @@
-using System.Collections;
+
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 public class GameManager : MonoBehaviour
 {
-    // =====================================================
     // GLAVNI UI
-    // =====================================================
-
     public TextMeshProUGUI messageText;
     public TextMeshProUGUI objectiveText;
     public TextMeshProUGUI timerText;
     public TextMeshProUGUI winText;
-
     public TextMeshProUGUI livesText;
+
     public GameObject loseText;
-
-    // Stari početni meni - ostavljamo ga zbog postojećeg projekta
     public GameObject menuPanel;
-
-    // Novi dizajnirani uvodni ekran
     public GameObject introPanel;
 
-    // =====================================================
-    // NOVI STORY / OBJECTIVE PANEL
-    // =====================================================
+    // INTERAKCIJSKE PORUKE
+    public TextMeshProUGUI interactionText;
+    public TextMeshProUGUI powerInteractionText;
+    public TextMeshProUGUI batteryInteractionText;
 
+    // STORY PANEL
     public GameObject storyPanel;
-
     public TextMeshProUGUI storyTitle;
     public TextMeshProUGUI storyObjective;
     public TextMeshProUGUI storyMessage;
 
-    // =====================================================
+    // WIN PANEL
+    public GameObject winPanel;
+    public TextMeshProUGUI winTitle;
+    public TextMeshProUGUI winResult;
+    public TextMeshProUGUI winStatus;
+
     // GAMEPLAY OBJEKTI
-    // =====================================================
-
     public GameObject enemy;
-
     public Transform playerStartPosition;
     public GameObject player;
-
     public GameObject key;
     public GameObject exitBlocker;
 
-    // =====================================================
     // STANJE IGRE
-    // =====================================================
-
     public int lives = 3;
-
     public bool codeFound = false;
     public bool gameEnded = false;
     public bool gameStarted = false;
-
     public int cluesFound = 0;
-
     public float timer = 0f;
 
+    private DocumentReader documentReader;
+    private PlayerController playerController;
 
-    // =====================================================
-    // START
-    // =====================================================
+    private bool pendingStory = false;
+    private bool computerChecked = false;
+    private bool storyWaitingForEnter = false;
+    private int storyOpenedFrame = -1;
+    private int storyClosedFrame = -1;
+
+    public bool ComputerChecked => computerChecked;
+
+    public bool IsGameplayBlocked =>
+        !gameStarted ||
+        gameEnded ||
+        pendingStory ||
+        storyWaitingForEnter ||
+        IsDocumentCurrentlyOpen() ||
+        Time.frameCount == storyClosedFrame;
 
     void Start()
     {
-        // Igra je na početku pauzirana dok je IntroPanel otvoren
         Time.timeScale = 0f;
 
         Cursor.lockState = CursorLockMode.None;
@@ -76,391 +78,469 @@ public class GameManager : MonoBehaviour
         gameEnded = false;
 
         codeFound = ReceptionProgress.DocumentRead;
-        cluesFound = 0;
+        computerChecked = false;
 
+        pendingStory = false;
+        storyWaitingForEnter = false;
+
+        documentReader =
+            FindFirstObjectByType<DocumentReader>();
+
+        if (player != null)
+            playerController =
+                player.GetComponent<PlayerController>();
+
+        if (playerController == null)
+            playerController =
+                FindFirstObjectByType<PlayerController>();
+
+        cluesFound = 0;
         timer = 0f;
         lives = 3;
 
-        // Resetiramo puzzle varijable
         PuzzleKeypad.puzzleSolved = false;
         KeycardInteraction.hasKeycard = false;
         TerminalUse.terminalActivated = false;
 
+        ClearAllMessages();
 
-        // -------------------------
-        // GLAVNI UI
-        // -------------------------
-
-        if (messageText != null)
-        {
-            messageText.text = "";
-            messageText.gameObject.SetActive(false);
-        }
-
-        if (objectiveText != null)
-        {
-            objectiveText.text = "";
-            objectiveText.gameObject.SetActive(false);
-        }
-
-        if (timerText != null)
-        {
-            timerText.text = "TIME: 0.0";
-            timerText.gameObject.SetActive(false);
-        }
-
-        if (livesText != null)
-        {
-            livesText.text = "LIVES: " + lives;
-            livesText.gameObject.SetActive(false);
-        }
-
-
-        // -------------------------
-        // WIN / LOSE
-        // -------------------------
-
-        if (winText != null)
-        {
-            winText.gameObject.SetActive(false);
-        }
+        HideText(objectiveText);
+        HideText(timerText);
+        HideText(livesText);
+        HideText(winText);
 
         if (loseText != null)
-        {
             loseText.SetActive(false);
-        }
 
-
-        // -------------------------
-        // ENEMY
-        // -------------------------
-
-        if (enemy != null)
-        {
-            enemy.SetActive(false);
-        }
-
-
-        // -------------------------
-        // STARI MENU
-        // -------------------------
-
-        if (menuPanel != null)
-        {
-            menuPanel.SetActive(false);
-        }
-
-
-        // -------------------------
-        // NOVI INTRO
-        // -------------------------
-
-        if (introPanel != null)
-        {
-            introPanel.SetActive(true);
-        }
-
-
-        // -------------------------
-        // STORY PANEL
-        // Na početku mora biti skriven.
-        // Pojavit će se tek nakon ENTER-a.
-        // -------------------------
+        if (winPanel != null)
+            winPanel.SetActive(false);
 
         if (storyPanel != null)
-        {
             storyPanel.SetActive(false);
-        }
 
+        if (enemy != null)
+            enemy.SetActive(false);
 
-        // -------------------------
-        // KEY
-        // -------------------------
+        if (menuPanel != null)
+            menuPanel.SetActive(false);
+
+        if (introPanel != null)
+            introPanel.SetActive(
+                !ReceptionProgress.DocumentRead);
 
         if (key != null)
-        {
             key.SetActive(true);
-        }
-
-
-        // -------------------------
-        // EXIT BLOCKER
-        // -------------------------
 
         if (exitBlocker != null)
-        {
             exitBlocker.SetActive(true);
-        }
+
+        SetPlayerControls(false);
+
+        if (ReceptionProgress.DocumentRead)
+            StartGame();
     }
-
-
-    // =====================================================
-    // UPDATE
-    // =====================================================
 
     void Update()
     {
-        // Dok igra još nije počela
-        if (!gameStarted)
+        // ZAVRSENA IGRA
+        if (gameEnded)
         {
-            // ENTER pokreće igru
-            if (Input.GetKeyDown(KeyCode.Return))
+            if (Input.GetKeyDown(KeyCode.R))
             {
-                StartGame();
-            }
+                Time.timeScale = 1f;
 
-            // ESC izlazi iz igre
-            if (Input.GetKeyDown(KeyCode.Escape))
-            {
-                QuitGame();
+                SceneManager.LoadScene(
+                    SceneManager.GetActiveScene().name);
             }
 
             return;
         }
 
-
-        // Timer radi samo dok igra traje
-        if (!gameEnded)
+        // POCETAK IGRE
+        if (!gameStarted)
         {
-            timer += Time.deltaTime;
+            if (Input.GetKeyDown(KeyCode.Return))
+                StartGame();
 
-            if (timerText != null)
-            {
-                timerText.text =
-                    "TIME: " + timer.ToString("F1");
-            }
+            if (Input.GetKeyDown(KeyCode.Escape))
+                QuitGame();
+
+            return;
         }
 
+        // DOKUMENT JE OTVOREN
+        if (IsDocumentCurrentlyOpen())
+            return;
 
-        // Restart nakon pobjede ili Game Overa
-        if (gameEnded && Input.GetKeyDown(KeyCode.R))
+        // PRIKAZ ODGOĐENE UPUTE
+        if (pendingStory)
         {
-            Time.timeScale = 1f;
+            pendingStory = false;
+            ActivateStoryPanel();
+            return;
+        }
 
-            SceneManager.LoadScene(
-                SceneManager.GetActiveScene().name
-            );
+        // ZATVARANJE STORY PANELA
+        if (storyWaitingForEnter)
+        {
+            if (Time.frameCount > storyOpenedFrame &&
+                Input.GetKeyDown(KeyCode.Return))
+            {
+                CloseStoryPanel();
+            }
+
+            return;
+        }
+
+        // TIMER
+        timer += Time.deltaTime;
+
+        if (timerText != null)
+        {
+            timerText.text =
+                "TIME: " + FormatTime(timer);
         }
     }
 
-
-    // =====================================================
-    // START GAME
-    // =====================================================
+    void LateUpdate()
+    {
+        // Sprijeci preklapanje poruka s panelima.
+        if (gameEnded ||
+            storyWaitingForEnter ||
+            pendingStory ||
+            IsDocumentCurrentlyOpen())
+        {
+            ClearAllMessages();
+        }
+    }
 
     public void StartGame()
     {
+        if (gameStarted)
+            return;
+
         gameStarted = true;
 
-        Time.timeScale = 1f;
-
-
-        // Sakrij uvodni ekran
         if (introPanel != null)
-        {
             introPanel.SetActive(false);
-        }
 
-
-        // Sakrij stari meni
         if (menuPanel != null)
-        {
             menuPanel.SetActive(false);
-        }
 
+        CloseStoryPanel();
 
-        // Uključi gameplay UI
         if (timerText != null)
         {
+            timerText.text = "TIME: 00:00";
             timerText.gameObject.SetActive(true);
         }
 
         if (livesText != null)
         {
+            livesText.text = "LIVES: " + lives;
             livesText.gameObject.SetActive(true);
         }
 
+        ClearAllMessages();
 
-        // Zaključaj miš za FPS kontrolu
+        Time.timeScale = 1f;
+        SetPlayerControls(true);
+
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
-
-
-        // Prva poruka priče
-        ShowStoryMessage(
-            "SECURITY SYSTEM OFFLINE",
-            "OBJECTIVE 01",
-            "Emergency access requires the security code.\nSearch the office for the security code.",
-            5f
-        );
     }
 
+    // POMOCNE METODE
 
-    // =====================================================
+    private void SetPlayerControls(bool enabled)
+    {
+        if (playerController != null)
+            playerController.controlsEnabled = enabled;
+    }
+
+    private void HideText(TextMeshProUGUI text)
+    {
+        if (text == null)
+            return;
+
+        text.text = "";
+        text.gameObject.SetActive(false);
+    }
+
+    public void ClearMessage()
+    {
+        HideText(messageText);
+    }
+
+    public void ClearAllMessages()
+    {
+        HideText(messageText);
+        HideText(interactionText);
+        HideText(powerInteractionText);
+        HideText(batteryInteractionText);
+    }
+
+    private string FormatTime(float seconds)
+    {
+        int total = Mathf.FloorToInt(seconds);
+        int minutes = total / 60;
+        int remainingSeconds = total % 60;
+
+        return minutes.ToString("00") + ":" +
+               remainingSeconds.ToString("00");
+    }
+
+    private bool IsDocumentCurrentlyOpen()
+    {
+        if (documentReader == null)
+            documentReader =
+                FindFirstObjectByType<DocumentReader>();
+
+        return documentReader != null &&
+               documentReader.IsDocumentOpen;
+    }
+
     // STORY PANEL
-    // =====================================================
 
     public void ShowStoryMessage(
-    string title,
-    string objective,
-    string message,
-    float duration = 5f)
-{
-    if (storyPanel == null)
+        string title,
+        string objective,
+        string message,
+        float duration = 5f)
     {
-        return;
+        if (storyPanel == null || gameEnded)
+            return;
+
+        ClearAllMessages();
+
+        if (storyTitle != null)
+            storyTitle.text = title;
+
+        if (storyObjective != null)
+            storyObjective.text = objective;
+
+        if (storyMessage != null)
+            storyMessage.text = message;
+
+        if (IsDocumentCurrentlyOpen())
+        {
+            pendingStory = true;
+            return;
+        }
+
+        ActivateStoryPanel();
     }
 
-    if (storyTitle != null)
+    private void ActivateStoryPanel()
     {
-        storyTitle.text = title;
+        if (storyPanel == null || gameEnded)
+            return;
+
+        ClearAllMessages();
+
+        pendingStory = false;
+        storyWaitingForEnter = true;
+        storyOpenedFrame = Time.frameCount;
+
+        storyPanel.SetActive(true);
+
+        Time.timeScale = 0f;
+        SetPlayerControls(false);
+
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
     }
 
-    if (storyObjective != null)
+    private void CloseStoryPanel()
     {
-        storyObjective.text = objective;
+        pendingStory = false;
+        storyWaitingForEnter = false;
+        storyClosedFrame = Time.frameCount;
+
+        if (storyPanel != null)
+            storyPanel.SetActive(false);
+
+        ClearAllMessages();
+
+        if (!gameEnded && gameStarted &&
+            !IsDocumentCurrentlyOpen())
+        {
+            Time.timeScale = 1f;
+            SetPlayerControls(true);
+
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
     }
 
-    if (storyMessage != null)
-    {
-        storyMessage.text = message;
-    }
-
-    storyPanel.SetActive(true);
-
-    StartCoroutine(HideStoryPanelAfterTime(duration));
-}
-
-private IEnumerator HideStoryPanelAfterTime(float duration)
-{
-    yield return new WaitForSeconds(duration);
-
-    storyPanel.SetActive(false);
-}
-
-
-    // =====================================================
-    // PRONALAZAK PRVOG KODA 413
-    // =====================================================
+    // EMPLOYEE DATABASE
 
     public void ShowCode()
     {
-        if (gameEnded || !gameStarted)
-        {
+        if (IsGameplayBlocked || computerChecked)
             return;
-        }
 
-
+        computerChecked = true;
         codeFound = true;
 
+        ClearAllMessages();
 
-        // Stari MessageText više nam ne treba za ovu poruku
-        if (messageText != null)
-        {
-            messageText.text =
-                "You found a note!\n\nCode: 413\n\nThe enemy has appeared!";
-        }
-
-
-        // Aktiviraj neprijatelja
         if (enemy != null)
-        {
             enemy.SetActive(true);
+
+        ShowStoryMessage(
+            "EMPLOYEE DATABASE",
+            "OBJECTIVE 01 - ARCHIVE ROOM",
+            "ACCESS GRANTED\n\n" +
+            "Employee ID: 413\n" +
+            "Identity verified successfully.\n\n" +
+            "Go to the Archive Room.\n" +
+            "Inspect the security records and " +
+            "find the first digit.",
+            0f);
+    }
+
+    // PRONALAZAK TRAGOVA
+
+    public void ClueFound()
+    {
+        if (gameEnded || !gameStarted ||
+            cluesFound >= 3)
+            return;
+
+        cluesFound++;
+
+        if (cluesFound == 1)
+        {
+            ShowStoryMessage(
+                "FIRST CLUE FOUND",
+                "OBJECTIVE 02 - MAINTENANCE ROOM",
+                "First digit: 7.\n\n" +
+                "Go to the Maintenance Room.\n" +
+                "Collect the battery and restore power " +
+                "at the electrical cabinet.",
+                0f);
         }
+        else if (cluesFound == 2)
+        {
+            ShowStoryMessage(
+                "SECOND CLUE FOUND",
+                "OBJECTIVE 03 - BREAK ROOM",
+                "Second digit: 2.\n\n" +
+                "Search the Break Room " +
+                "for the final digit.",
+                0f);
+        }
+        else if (cluesFound == 3)
+        {
+            ShowStoryMessage(
+                "CLUES COMPLETE",
+                "OBJECTIVE 04 - SECURITY KEYPAD",
+                "All three digits found.\n\n" +
+                "Go to the Security Keypad " +
+                "in the exit corridor.\n" +
+                "Enter the digits in the correct order.",
+                0f);
+        }
+    }
 
+    // USPJESAN UNOS KODA
 
-        // Novi StoryPanel
+    public void KeypadSolved()
+    {
+        if (gameEnded || !gameStarted)
+            return;
+
+        PuzzleKeypad.puzzleSolved = true;
+
+        ClearAllMessages();
+
         ShowStoryMessage(
-            "SECURITY BREACH",
-            "OBJECTIVE 02",
-            "Code 413 accepted.\nSomething is moving in the building.\nFind the puzzle clues.",
-            5f
-        );
-    }
-    // =====================================================
-    // PRONALAZAK PUZZLE TRAGOVA
-    // =====================================================
-
-public void ClueFound()
-{
-    if (gameEnded || !gameStarted)
-    {
-        return;
+            "CODE ACCEPTED",
+            "OBJECTIVE 05 - ACCESS CARD",
+            "Security code accepted.\n\n" +
+            "Return to the Archive Room.\n" +
+            "Locate the Security Access Card " +
+            "and press E to collect it.",
+            0f);
     }
 
-    cluesFound++;
+    // PRIKUPLJENA KARTICA
 
-    // Ne dopuštamo da broj prijeđe 3
-    if (cluesFound > 3)
+    public void AccessCardCollected()
     {
-        cluesFound = 3;
-    }
+        if (gameEnded || !gameStarted)
+            return;
 
-    // Kada igrač pronađe sva 3 traga
-    if (cluesFound >= 3)
-    {
+        ClearAllMessages();
+
         ShowStoryMessage(
-            "CLUES COMPLETE",
-            "OBJECTIVE 03",
-            "You found all three clues.\nUse them to discover the 3-digit code.",
-            5f
-        );
+            "ACCESS CARD FOUND",
+            "OBJECTIVE 06 - SECURITY TERMINAL",
+            "Security Access Card collected.\n\n" +
+            "Return to the Office Room.\n" +
+            "Use the Security Terminal " +
+            "to unlock the emergency exit.",
+            0f);
     }
-}
 
+    // AKTIVIRAN TERMINAL
 
-    // =====================================================
-    // IGRAČ JE DOŠAO DO ZAKLJUČANIH VRATA
-    // =====================================================
+    public void TerminalActivated()
+    {
+        if (gameEnded || !gameStarted)
+            return;
+
+        TerminalUse.terminalActivated = true;
+
+        if (exitBlocker != null)
+            exitBlocker.SetActive(false);
+
+        ClearAllMessages();
+
+        ShowStoryMessage(
+            "EXIT UNLOCKED",
+            "OBJECTIVE 07 - EMERGENCY EXIT",
+            "The emergency exit is unlocked.\n\n" +
+            "Return to the exit corridor " +
+            "and press E at the door.",
+            0f);
+    }
+
+    // ZAKLJUCANA VRATA
 
     public void DoorLocked()
     {
-        if (gameEnded || !gameStarted)
-        {
+        if (IsGameplayBlocked)
             return;
-        }
-
 
         ShowStoryMessage(
             "ACCESS DENIED",
             "DOOR LOCKED",
-            "The exit is still locked.\nComplete the security procedure first.",
-            4f
-        );
+            "The Emergency Exit is locked.\n\n" +
+            "Solve the security code, collect the " +
+            "access card and activate the terminal.",
+            0f);
     }
 
-
-    // =====================================================
-    // IGRAČ GUBI ŽIVOT
-    // =====================================================
+    // GUBITAK ZIVOTA
 
     public void LoseLife()
     {
-        if (gameEnded || !gameStarted)
-        {
+        if (IsGameplayBlocked)
             return;
-        }
-
 
         lives--;
 
-
         if (livesText != null)
-        {
-            livesText.text =
-                "LIVES: " + lives;
-        }
+            livesText.text = "LIVES: " + lives;
 
-
-        // Ako nema više života -> Game Over
         if (lives <= 0)
         {
             GameOver();
             return;
         }
 
-
-        // Vrati igrača na PlayerStart
         if (player != null &&
             playerStartPosition != null)
         {
@@ -468,185 +548,132 @@ public void ClueFound()
                 playerStartPosition.position;
         }
 
-
-        // Reset puzzlea 729
         PuzzleKeypad.puzzleSolved = false;
-
-
-        // Reset ključa
         KeycardInteraction.hasKeycard = false;
-
-        if (key != null)
-        {
-            key.SetActive(true);
-        }
-
-
-        // Reset terminala
         TerminalUse.terminalActivated = false;
 
+        if (key != null)
+            key.SetActive(true);
 
-        // Ponovno zaključaj izlaz
         if (exitBlocker != null)
-        {
             exitBlocker.SetActive(true);
-        }
 
+        ClearAllMessages();
 
-        // Obavijest igraču
+        string nextTask;
+
+        if (!computerChecked)
+            nextTask = "Verify your identity.";
+        else if (cluesFound < 3)
+            nextTask = "Continue searching for security digits.";
+        else
+            nextTask = "Return to the Security Keypad.";
+
         ShowStoryMessage(
             "YOU WERE CAUGHT",
             "SECURITY RESET",
-            "Lives left: " + lives +
-            "\nPuzzle progress has been reset.",
-            4f
-        );
+            "Lives remaining: " + lives + "\n\n" +
+            "Previously discovered clues are retained.\n" +
+            "Security access has been reset.\n\n" +
+            nextTask,
+            0f);
     }
 
-
-    // =====================================================
-    // TERMINAL JE AKTIVIRAN
-    // =====================================================
-
-    public void TerminalActivated()
-    {
-        if (gameEnded || !gameStarted)
-        {
-            return;
-        }
-
-
-        ShowStoryMessage(
-            "ACCESS GRANTED",
-            "FINAL OBJECTIVE",
-            "The emergency exit is unlocked.\nReach the exit.",
-            5f
-        );
-    }
-
-
-    // =====================================================
     // POBJEDA
-    // =====================================================
 
     public void Escape()
     {
-        if (gameEnded || !gameStarted)
-        {
+        if (IsGameplayBlocked)
             return;
-        }
-
 
         gameEnded = true;
 
-        Time.timeScale = 0f;
+        CloseStoryPanel();
+        ClearAllMessages();
 
+        HideText(objectiveText);
+        HideText(timerText);
+        HideText(livesText);
+        HideText(winText);
+
+        if (loseText != null)
+            loseText.SetActive(false);
+
+        Time.timeScale = 0f;
+        SetPlayerControls(false);
 
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
-
-        // Sakrij StoryPanel
-        if (storyPanel != null)
+        if (winPanel != null)
         {
-            storyPanel.SetActive(false);
+            if (winTitle != null)
+                winTitle.text = "YOU ESCAPED!";
+
+            if (winStatus != null)
+                winStatus.text = "MISSION COMPLETE";
+
+            if (winResult != null)
+            {
+                winResult.text =
+                    "All security objectives completed.\n\n" +
+                    "Completion time: " +
+                    FormatTime(timer) + "\n" +
+                    "Lives remaining: " +
+                    lives + " / 3\n\n" +
+                    "SHIFT'S END - SUCCESSFUL ESCAPE";
+            }
+
+            winPanel.SetActive(true);
         }
-
-
-        if (messageText != null)
-        {
-            messageText.gameObject.SetActive(false);
-        }
-
-        if (objectiveText != null)
-        {
-            objectiveText.gameObject.SetActive(false);
-        }
-
-
-        // Prikaži pobjedu
-        if (winText != null)
+        else if (winText != null)
         {
             winText.text =
                 "YOU ESCAPED!\n\n" +
-                "Time: " +
-                timer.ToString("F1") +
-                " s\n" +
-                "Lives left: " +
-                lives +
+                "Time: " + FormatTime(timer) + "\n" +
+                "Lives remaining: " + lives +
                 "\n\nPress R to restart";
 
             winText.gameObject.SetActive(true);
         }
     }
 
-
-    // =====================================================
     // GAME OVER
-    // =====================================================
 
     public void GameOver()
     {
         if (gameEnded || !gameStarted)
-        {
             return;
-        }
-
 
         gameEnded = true;
 
-        Time.timeScale = 0f;
+        CloseStoryPanel();
+        ClearAllMessages();
 
+        HideText(objectiveText);
+        HideText(timerText);
+        HideText(livesText);
+        HideText(winText);
+
+        if (winPanel != null)
+            winPanel.SetActive(false);
+
+        Time.timeScale = 0f;
+        SetPlayerControls(false);
 
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
-
-        // Sakrij StoryPanel
-        if (storyPanel != null)
-        {
-            storyPanel.SetActive(false);
-        }
-
-
-        if (messageText != null)
-        {
-            messageText.gameObject.SetActive(false);
-        }
-
-        if (objectiveText != null)
-        {
-            objectiveText.gameObject.SetActive(false);
-        }
-
-
-        if (winText != null)
-        {
-            winText.gameObject.SetActive(false);
-        }
-
-
         if (loseText != null)
-        {
             loseText.SetActive(true);
-        }
     }
-
-
-    // =====================================================
-    // QUIT
-    // =====================================================
 
     public void QuitGame()
     {
 #if UNITY_EDITOR
-
         UnityEditor.EditorApplication.isPlaying = false;
-
 #else
-
         Application.Quit();
-
 #endif
     }
 }
