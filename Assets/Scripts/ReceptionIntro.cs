@@ -7,12 +7,9 @@ public class ReceptionIntro : MonoBehaviour
     public PlayerController playerController;
 
     private bool introOpen = true;
-    private float previousTimeScale = 1f;
 
     private void Start()
     {
-        previousTimeScale = Time.timeScale;
-
         if (introPanel != null)
         {
             introPanel.SetActive(true);
@@ -29,21 +26,15 @@ public class ReceptionIntro : MonoBehaviour
         Cursor.visible = true;
     }
 
-    
-private void Update()
-{
-    if (Input.GetKeyDown(KeyCode.Return) ||
-        Input.GetKeyDown(KeyCode.KeypadEnter))
+    private void Update()
     {
-        Debug.Log("ReceptionIntro: ENTER detected!");
-
-        if (introOpen)
+        if (introOpen &&
+            (Input.GetKeyDown(KeyCode.Return) ||
+             Input.GetKeyDown(KeyCode.KeypadEnter)))
         {
             CloseIntro();
         }
     }
-}
-
 
     private void CloseIntro()
     {
@@ -54,7 +45,8 @@ private void Update()
             introPanel.SetActive(false);
         }
 
-        Time.timeScale = previousTimeScale;
+        // Ponovno pokretanje vremena i fizike.
+        Time.timeScale = 1f;
 
         if (playerController != null)
         {
@@ -63,5 +55,8 @@ private void Update()
 
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
+
+        Debug.Log("Reception intro closed. TimeScale: " +
+                  Time.timeScale);
     }
 }

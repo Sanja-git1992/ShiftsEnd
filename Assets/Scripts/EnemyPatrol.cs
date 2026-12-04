@@ -1,48 +1,88 @@
+
 using UnityEngine;
 
 public class EnemyPatrol : MonoBehaviour
 {
+    [Header("Original Patrol Points")]
     public Transform pointA;
     public Transform pointB;
+
+    [Header("Extended Patrol Route")]
+    public Transform[] patrolPoints;
+
+    [Header("Movement")]
     public float speed = 2f;
+    public float rotationSpeed = 5f;
 
-    private Transform target;
+    private Transform[] route;
+    private int currentPoint = 0;
+    private float originalHeight;
 
-    void Start()
+    private void Start()
     {
-        target = pointB;
+        originalHeight = transform.position.y;
+
+        if (patrolPoints != null &&
+            patrolPoints.Length >= 2)
+        {
+            route = patrolPoints;
+        }
+        else
+        {
+            route = new Transform[]
+            {
+                pointB, pointA
+            };
+        }
     }
 
-    void Update()
+    private void Update()
     {
-        if (pointA == null || pointB == null)
-        {
+        if (route == null || route.Length == 0)
             return;
+
+        if (route[currentPoint] == null)
+        {
+            currentPoint =
+                (currentPoint + 1) % route.Length;
+
+            return;
+        }
+
+        Vector3 targetPosition =
+            route[currentPoint].position;
+
+        targetPosition.y = originalHeight;
+
+        Vector3 direction =
+            targetPosition - transform.position;
+
+        direction.y = 0f;
+
+        if (direction.sqrMagnitude > 0.001f)
+        {
+            Quaternion targetRotation =
+                Quaternion.LookRotation(direction);
+
+            transform.rotation = Quaternion.Slerp(
+                transform.rotation,
+                targetRotation,
+                rotationSpeed * Time.deltaTime
+            );
         }
 
         transform.position = Vector3.MoveTowards(
             transform.position,
-            target.position,
+            targetPosition,
             speed * Time.deltaTime
         );
 
-        Vector3 direction = target.position - transform.position;
-
-        if (direction != Vector3.zero)
+        if (Vector3.Distance(
+            transform.position,
+            targetPosition) < 0.1f)
         {
-            transform.rotation = Quaternion.LookRotation(direction);
-        }
-
-        if (Vector3.Distance(transform.position, target.position) < 0.2f)
-        {
-            if (target == pointA)
-            {
-                target = pointB;
-            }
-            else
-            {
-                target = pointA;
-            }
+            currentPoint =
+                (currentPoint + 1) % route.Length;
         }
     }
 }
